@@ -1,5 +1,7 @@
 package com.chaos.gestureassist.gesture
 
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 
 class GestureDetector(
@@ -10,6 +12,8 @@ class GestureDetector(
     private var state = State.IDLE
     private var nearStartTime = 0L
     private var isHoverPath = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val timeoutRunnable = Runnable { reset() }
 
     fun onSensorChanged(isNear: Boolean) {
         val now = SystemClock.elapsedRealtime()
@@ -29,10 +33,12 @@ class GestureDetector(
                         nearDuration < quickWaveMaxMs -> {
                             isHoverPath = false
                             state = State.WAIT_RETURN
+                            handler.postDelayed(timeoutRunnable, TIMEOUT_MS)
                         }
                         nearDuration >= hoverMinMs -> {
                             isHoverPath = true
                             state = State.WAIT_RETURN
+                            handler.postDelayed(timeoutRunnable, TIMEOUT_MS)
                         }
                         else -> {
                             state = State.IDLE
@@ -43,8 +49,12 @@ class GestureDetector(
 
             State.WAIT_RETURN -> {
                 if (isNear) {
+                    handler.removeCallbacks(timeoutRunnable)
                     if (isHoverPath) {
-                        onGestureDetected(GestureEvent.HoverAndLeave)
+                        val totalTime = now - nearStartTime
+                        if (totalTime < hoverMinMs + MAX_RETURN_MS) {
+                            onGestureDetected(GestureEvent.HoverAndLeave)
+                        }
                     } else {
                         val totalTime = now - nearStartTime
                         if (totalTime < quickWaveMaxMs) {
@@ -58,10 +68,16 @@ class GestureDetector(
     }
 
     fun reset() {
+        handler.removeCallbacks(timeoutRunnable)
         state = State.IDLE
         isHoverPath = false
         nearStartTime = 0L
     }
 
     private enum class State { IDLE, NEAR, WAIT_RETURN }
+
+    companion object {
+        private const val TIMEOUT_MS = 1000L
+        private const val MAX_RETURN_MS = 2000L
+    }
 }

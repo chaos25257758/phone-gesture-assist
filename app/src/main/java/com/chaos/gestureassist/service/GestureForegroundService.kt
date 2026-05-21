@@ -31,6 +31,10 @@ class GestureForegroundService : Service() {
                 stopDetection()
                 stopSelf()
             }
+            null -> {
+                stopSelf()
+                return START_NOT_STICKY
+            }
         }
         return START_STICKY
     }
