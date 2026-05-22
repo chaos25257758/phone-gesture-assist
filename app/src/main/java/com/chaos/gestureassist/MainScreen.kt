@@ -123,6 +123,9 @@ fun MainScreen() {
                     val snapped = (quickWaveMaxMs / 50).toInt() * 50
                     prefs.quickWaveMaxMs = snapped
                     quickWaveMaxMs = snapped.toFloat()
+                    if (serviceEnabled) {
+                        GestureForegroundService.updateConfig(snapped, hoverMinMs)
+                    }
                 },
                 valueRange = 200f..950f,
                 steps = 14
@@ -140,6 +143,9 @@ fun MainScreen() {
                             onClick = {
                                 hoverMinMs = ms
                                 prefs.hoverMinMs = ms
+                                if (serviceEnabled) {
+                                    GestureForegroundService.updateConfig(prefs.quickWaveMaxMs, ms)
+                                }
                             }
                         )
                         Text("${ms / 1000}秒", modifier = Modifier.padding(end = 8.dp))

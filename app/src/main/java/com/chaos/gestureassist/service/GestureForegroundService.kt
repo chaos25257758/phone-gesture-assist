@@ -73,7 +73,7 @@ class GestureForegroundService : Service() {
                     }
                 }
             }
-        )
+        ).also { detectorInstance = it }
         sensorManager = ProximitySensorManager(this) { isNear ->
             floatingWindow?.setNear(isNear)
             gestureDetector.onSensorChanged(isNear)
@@ -131,8 +131,13 @@ class GestureForegroundService : Service() {
         const val ACTION_STOP = "com.chaos.gestureassist.action.STOP"
         @Volatile var isRunning: Boolean = false
             private set
+        private var detectorInstance: GestureDetector? = null
         private const val NOTIFICATION_ID = 1
         private const val CHANNEL_ID = "gesture_foreground"
+
+        fun updateConfig(quickWaveMaxMs: Int, hoverMinMs: Int) {
+            detectorInstance?.updateConfig(quickWaveMaxMs, hoverMinMs)
+        }
 
         fun start(context: android.content.Context) {
             val intent = Intent(context, GestureForegroundService::class.java).apply {

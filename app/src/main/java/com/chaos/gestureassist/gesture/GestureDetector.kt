@@ -4,8 +4,8 @@ import android.os.SystemClock
 import android.util.Log
 
 class GestureDetector(
-    private val quickWaveMaxMs: Int = 600,
-    private val hoverMinMs: Int = 2000,
+    private var quickWaveMaxMs: Int = 600,
+    private var hoverMinMs: Int = 1500,
     private val onGestureDetected: (GestureEvent) -> Unit,
     private val onDeadZone: (() -> Unit)? = null
 ) {
@@ -41,6 +41,12 @@ class GestureDetector(
                 }
             }
         }
+    }
+
+    fun updateConfig(quickWaveMaxMs: Int, hoverMinMs: Int) {
+        this.quickWaveMaxMs = quickWaveMaxMs
+        this.hoverMinMs = hoverMinMs
+        Log.d(TAG, "config updated: quickWaveMaxMs=$quickWaveMaxMs, hoverMinMs=$hoverMinMs")
     }
 
     fun reset() {

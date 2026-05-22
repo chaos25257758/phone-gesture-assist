@@ -42,9 +42,9 @@ class PreferencesManager(context: Context) {
         private const val KEY_DISCLAIMER_ACCEPTED = "disclaimer_accepted"
 
         const val DEFAULT_QUICK_WAVE_MAX_MS = 600
-        const val DEFAULT_HOVER_MIN_MS = 2000
+        const val DEFAULT_HOVER_MIN_MS = 1500
 
-        val HOVER_OPTIONS_MS = listOf(1000, 2000, 3000)
+        val HOVER_OPTIONS_MS = listOf(800, 1500, 2500)
         val POSITION_OPTIONS = listOf("左上", "右上", "左下", "右下")
     }
 }
