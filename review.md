@@ -1,242 +1,284 @@
-# Phone Gesture Assist — 代码审查报告
+# Phone Gesture Assist — 代码审查报告 v2
 
 **日期：** 2026-05-22
-**审查范围：** 全部源码（12 个 Kotlin 文件）、Gradle 配置、AndroidManifest、资源文件
-**审查方法：** 静态分析 + 状态机路径枚举，未运行
+**审查范围：** 工作区最新代码（含未提交修改），15 个 Kotlin 文件
+**审查方法：** 静态分析 + 全链路逐行追踪 + 状态机路径枚举，未运行
 
 ---
 
-## 一、架构总览
+## 一、上次 review 遗留项更新
 
-```
-ProximitySensorManager  →  GestureDetector(状态机)  →  GestureController  →  AccessibilityService
-       ↑                                                       ↓
-  GestureForegroundService (前台保活，编排所有组件)         滑动注入目标应用
-```
-
-四层分离清晰，职责单一。sealed class 表示手势类型、enum 驱动状态机、Companion object 做静态访问——Kotlin 写法地道。
-
-**需关注的设计选择：**
-- `GestureController` 通过 `GestureAccessibilityService.Companion` 静态方法直接访问服务，无接口抽象。小项目够用，但单元测试无法 mock，若未来加手势类型会导致 Controller 和 AccessibilityService 紧耦合。当前规模下不建议引入 DI 框架，但如果写测试遇到障碍，可在 Controller 构造参数中注入一个 `(SwipeDirection) -> Unit` 的 lambda。
+| Bug | 上次状态 | 当前状态 |
+|-----|---------|---------|
+| BUG-1 WAIT_RETURN 无超时 | P0 | **已修** — 加了 1s Handler.postDelayed 超时 + hover 路径 totalTime 校验 |
+| BUG-2 START_STICKY null Intent | P0 | **已修** — null Intent 分支调 stopSelf + 返回 START_NOT_STICKY |
+| BUG-3 typeAllMask | P1 | **已修** — 改为 typeWindowStateChanged |
+| BUG-4 SENSOR_DELAY_FASTEST | P2 | **已修** — 改为 SENSOR_DELAY_UI |
+| BUG-5 600ms~2s 死区 | P2 | **部分修** — 加了 onDeadZone 回调连振动反馈 |
 
 ---
 
-## 二、Bug 详细分析
-
-### BUG-1 [P0]：GestureDetector 状态机 WAIT_RETURN 无超时
-
-**文件：** `app/src/main/java/com/chaos/gestureassist/gesture/GestureDetector.kt`
-**位置：** 第 44-55 行 `State.WAIT_RETURN` 分支
-
-**状态机流程图：**
+## 二、当前架构
 
 ```
-                    ┌──────────────────────────────────┐
-                    │                                  │
-                    ▼                                  │
-    ┌──────┐  near  ┌──────┐  far<600ms or far≥2s  ┌──────────────┐
-    │ IDLE │───────→│ NEAR │───────────────────────→│ WAIT_RETURN  │
-    └──────┘        └──────┘                        └──────────────┘
-        ↑              │    │                              │
-        │   far在      │    │                              │ near
-        │  600ms~2s间  │    │                              │
-        └──────────────┘    └──────────────────────────────┘
-                                (无超时，永久等待)
+MainScreen(Compose UI)
+  ├── 开关 + 4配置项 + 免责弹窗 + 无障碍引导弹窗
+  ├── GestureForegroundService.start/stop()
+  │     ├── ProximitySensorManager (SENSOR_DELAY_UI)
+  │     ├── GestureDetector (1s timeout + dead-zone 振动)
+  │     ├── GestureController
+  │     ├── FloatingHandWindow (半透明悬浮 🤚)
+  │     └── Vibrator (振动反馈)
+  └── GestureAccessibilityService
+        └── dispatchGesture (200ms 垂直滑动)
+
+GestureTileService (Quick Settings 磁贴)
+PreferencesManager (SharedPreferences 封装)
 ```
 
-**问题：** 当手离开传感器后进入 `WAIT_RETURN`，如果手再也不回来（用户走开、放下手机），状态机永久卡在此状态。没有超时机制。
-
-**复现路径 1（快挥路径 — 静默失效）：**
-
-1. 手靠近 → IDLE→NEAR，`nearStartTime=T1`
-2. 手远离（<600ms）→ NEAR→WAIT_RETURN，`isHoverPath=false`
-3. 用户放下手机走开，10 分钟后拿起
-4. 手靠近 → 命中 WAIT_RETURN + isNear
-5. `totalTime = now - T1`，远大于 600ms → QuickWave **不触发**
-6. 状态跳到 IDLE → 但**当前 near 事件被吞掉了**，传感器实际是 near，状态机却是 IDLE（失同步）
-7. 下次传感器上报时（如果值有变化）才能重新进入 NEAR
-
-**复现路径 2（悬停路径 — 更严重，会误触发）：**
-
-1. 手靠近 ≥2s → NEAR→WAIT_RETURN，`isHoverPath=true`
-2. 用户走开，1 小时后回来
-3. 手靠近 → 命中 WAIT_RETURN + isNear + `isHoverPath=true`
-4. **无条件触发 `onGestureDetected(GestureEvent.HoverAndLeave)`** ← 没有任何时间校验！
-5. 用户只是拿起手机，却被识别为「悬停后离开」
-
-**根本原因：** WAIT_RETURN 状态缺少对「手从此不再回来」的处理。`isHoverPath` 分支完全没做 `totalTime` 重校验。
-
-**修复建议：**
-- 在 `WAIT_RETURN` 的 near 事件处理中，对 `isHoverPath=true` 的分支也加入时间校验（用 `now - nearStartTime` 是否在合理范围内）
-- 增加超时机制：进入 WAIT_RETURN 时记录时间，若 1000ms 内手未回来，自动 `reset()` 回 IDLE
-- 或者用 `Handler.postDelayed` 在进入 WAIT_RETURN 时设一个超时回调
+**新增文件（未提交）：**
+- [PreferencesManager.kt](app/src/main/java/com/chaos/gestureassist/PreferencesManager.kt) — SharedPreferences 封装，4 配置项 + 免责状态
+- [FloatingHandWindow.kt](app/src/main/java/com/chaos/gestureassist/service/FloatingHandWindow.kt) — 半透明悬浮窗，传感器 near/far 切换透明度
+- [GestureTileService.kt](app/src/main/java/com/chaos/gestureassist/service/GestureTileService.kt) — Quick Settings 磁贴
 
 ---
 
-### BUG-2 [P0]：GestureForegroundService 返回 START_STICKY 导致空转
+## 三、翻页不生效 — 根因分析
 
-**文件：** `app/src/main/java/com/chaos/gestureassist/service/GestureForegroundService.kt`
-**位置：** 第 35 行 `return START_STICKY`
+经过全链路逐行追踪，以下按影响程度排序。
 
-**问题：** `onStartCommand` 无条件返回 `START_STICKY`。当 Service 被系统 kill 后，系统会用 **null Intent** 重启它：
+### 根因 #1 [P0·致命]：`isAccessibilityServiceEnabled` 永远返回 false
+
+**影响：** 用户无法通过 UI 启动前台服务 → 手势检测管线从不运行 → 翻页完全不生效。
+
+**文件：** [MainScreen.kt:230-237](app/src/main/java/com/chaos/gestureassist/MainScreen.kt#L230-L237) 和 [GestureTileService.kt:52-59](app/src/main/java/com/chaos/gestureassist/service/GestureTileService.kt#L52-L59)
 
 ```kotlin
-override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    when (intent?.action) {       // intent 为 null → 什么也不做
-        ACTION_START -> ...
-        ACTION_STOP -> ...
+private fun isAccessibilityServiceEnabled(context: Context): Boolean {
+    val expected = ComponentName(context, GestureAccessibilityService::class.java).flattenToString()
+    val enabled = Settings.Secure.getString(
+        context.contentResolver,
+        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+    ) ?: return false
+    return enabled.split(":").contains(expected)
+}
+```
+
+**根因：** `ComponentName.flattenToString()` 返回**完整类名**，但 `Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES` 存储的是**短格式**。
+
+```
+flattenToString()   → "com.chaos.gestureassist/com.chaos.gestureassist.service.GestureAccessibilityService"
+Settings.Secure 存储 → "com.chaos.gestureassist/.service.GestureAccessibilityService"
+                          ↑ 短格式：包名前缀缩写成 "."
+```
+
+`split(":").contains()` 做的是**精确字符串匹配**，所以即使辅助功能已在系统中开启，此函数永远返回 `false`。
+
+**死锁流程（复现路径）：**
+
+```
+用户打开 App → 接受免责声明 → isAccessibilityServiceEnabled() 返回 false
+  → 弹出"需要开启辅助功能"对话框
+  → 用户点击"直达本应用"→ 跳转系统设置
+  → 用户在系统设置里开启了辅助功能
+  → 返回 App
+  → 拨动开关 → isAccessibilityServiceEnabled() 仍然返回 false
+  → 再次弹出"需要开启辅助功能"对话框
+  → 无限循环，服务永远无法启动
+```
+
+**同样影响磁贴：** GestureTileService 的 `onClick()` 也用了同样的检查，点击磁贴只会反复跳到系统设置，无法切到 ACTIVE 状态。
+
+**修复方案：**
+
+方案 A（最小改动）—— 把 `flattenToString()` 换成 `flattenToShortString()`：
+```kotlin
+val expected = ComponentName(context, GestureAccessibilityService::class.java).flattenToShortString()
+```
+
+方案 B（更健壮）—— 用 `ComponentName.unflattenFromString()` 解析，然后 `equals()` 比较：
+```kotlin
+private fun isAccessibilityServiceEnabled(context: Context): Boolean {
+    val expected = ComponentName(context, GestureAccessibilityService::class.java)
+    val setting = Settings.Secure.getString(
+        context.contentResolver,
+        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+    ) ?: return false
+    val splitter = android.text.TextUtils.SimpleStringSplitter(':')
+    splitter.setString(setting)
+    while (splitter.hasNext()) {
+        val cn = ComponentName.unflattenFromString(splitter.next())
+        if (cn != null && cn == expected) return true
     }
-    return START_STICKY           // 但 Service 仍然运行，空转耗电
+    return false
 }
 ```
 
-在传感器不可用的设备上（`sensorManager.isAvailable() == false`），`startDetection()` 虽然会调用 `stopSelf()`，但 `START_STICKY` 会让系统重新创建 Service → 再次失败 → 循环。
+方案 B 的优势：`unflattenFromString()` 同时兼容短格式和长格式，且 `ComponentName.equals()` 比较的是 package + class，不依赖字符串格式。兼容不同厂商 ROM 的差异。
 
-**修复建议：**
-- 传感器不可用时返回 `START_NOT_STICKY`
-- 或者 `onStartCommand` 中 intent 为 null 时调用 `stopSelf()`
+**两个调用点都要修：** MainScreen.kt 和 GestureTileService.kt。
 
 ---
 
-### BUG-3 [P1]：AccessibilityService 订阅所有事件类型
+### 根因 #2 [P0·致命]：GestureController 静默丢弃所有手势
 
-**文件：** `app/src/main/res/xml/accessibility_service_config.xml`
-**位置：** 第 3 行
+**影响：** 即使前台服务通过某种方式启动了（比如 adb 手动发 Intent），如果 AccessibilityService 未在系统设置中开启，`onServiceConnected()` 从未被调用 → `instance` 永远为 null → 所有手势被静默丢弃，无任何用户反馈。
 
-```xml
-android:accessibilityEventTypes="typeAllMask"
-```
-
-**问题：** 此项目只需要**注入手势**（`canPerformGestures="true"`），不需要监听任何无障碍事件。`typeAllMask` 会让系统把所有窗口变化、内容变化、焦点变化等事件序列化后跨进程传递给此 Service，即使 `onAccessibilityEvent` 是空实现，序列化和 IPC 开销依然发生。
-
-**修复建议：** 改为最小集合。Android 要求至少注册一种事件类型，可仅保留一种低频率类型：
-
-```xml
-android:accessibilityEventTypes="typeWindowStateChanged"
-```
-
----
-
-### BUG-4 [P2]：传感器采样率过高
-
-**文件：** `app/src/main/java/com/chaos/gestureassist/sensor/ProximitySensorManager.kt`
-**位置：** 第 31 行
+**文件：** [GestureController.kt:8](app/src/main/java/com/chaos/gestureassist/gesture/GestureController.kt#L8)
 
 ```kotlin
-return sensorManager.registerListener(listener, s, SensorManager.SENSOR_DELAY_FASTEST)
-```
-
-**问题：** 手势识别的时间阈值是 600ms 和 2000ms，不需要微秒级采样。`SENSOR_DELAY_FASTEST` = 0ms 延迟 = 传感器以硬件最大速率采样，显著增加功耗。
-
-**延迟常量参考：**
-
-| 常量 | 典型延迟 | 适用场景 |
-|------|---------|---------|
-| `SENSOR_DELAY_FASTEST` | 0ms | 游戏、VR |
-| `SENSOR_DELAY_GAME` | ~20ms | 游戏 |
-| `SENSOR_DELAY_UI` | ~60ms | 一般交互 |
-| `SENSOR_DELAY_NORMAL` | ~200ms | 屏幕旋转 |
-
-**修复建议：** 改为 `SENSOR_DELAY_UI`，60ms 采样周期对于 600ms 的最小手势窗口足够（10 个采样点以上）。
-
----
-
-### BUG-5 [P2]：600ms~2s 之间的静默死区
-
-**文件：** `app/src/main/java/com/chaos/gestureassist/gesture/GestureDetector.kt`
-**位置：** 第 37-39 行
-
-```kotlin
-else -> {
-    state = State.IDLE   // 600ms ≤ nearDuration < 2000ms → 静默丢弃
+fun onGestureDetected(event: GestureEvent) {
+    if (!GestureAccessibilityService.isRunning()) return  // ← 静默丢弃
+    ...
 }
 ```
 
-**问题：** 符合规格定义（快挥 <600ms，悬停 ≥2s），但用户手靠近 1 秒离开→什么都不会发生→用户困惑「是不是坏了？」。不是逻辑 bug，是 UX 问题。
+**问题：** 没有 else 分支。手势被检测到、状态机正确运转、但 Controller 什么也不做 —— 用户完全不知道发生了什么。
 
-**修复建议：** 不做手势识别，但给振动反馈（如果开了振动开关）提示「检测到动作但不符合手势」。与规格中的振动反馈联动实现。
+**修复建议：** 至少在 else 分支加一个 Toast 或日志，告知用户「请在系统设置中开启辅助功能」。
 
----
-
-## 三、功能完成度 vs CLAUDE.md 规格
-
-| 功能 | 优先级 | 规格 | 当前状态 |
-|------|--------|------|---------|
-| 应用内开关 | 必须 | 主界面一个按钮 | 未实现（UI 仅有占位文字"手势辅助"） |
-| 快挥时间上限 | 必须 | 200–1000ms 可调 | 硬编码 600ms |
-| 悬停时长 | 必须 | 1/2/3s 可选 | 硬编码 2s |
-| 振动反馈 | 必须 | 开/关 | 未实现 |
-| 小手浮窗位置 | 必须 | 四角可选，默认右上 | 未实现 |
-| Quick Settings 磁贴 | 加分 | TileService | 未实现 |
-| 免责确认弹窗 | 必须 | 首次启用弹窗 | 未实现 |
-| 状态栏通知 | 必须 | 前台服务保活 | 已实现 |
-| 核心检测管线 | 必须 | sensor→detect→inject | 已实现（有 BUG-1） |
-| 手势→翻页映射 | 必须 | 快挥=下滑，悬停=上滑 | 已实现 |
+但修复根因 #1 后，正常流程中用户已经开启了辅助功能，此问题不会触发。这里更多是**防御性编程**的问题 —— 如果辅助功能因某种原因断开了，应该有信号告知用户。
 
 ---
 
-## 四、测试覆盖
+### 根因 #3 [P1]：Switch 开关的 onCheckedChange 与弹窗逻辑存在竞态
 
-| 文件 | 内容 | 状态 |
+**文件：** [MainScreen.kt:92-108](app/src/main/java/com/chaos/gestureassist/MainScreen.kt#L92-L108)
+
+```kotlin
+Switch(
+    checked = serviceEnabled,
+    onCheckedChange = { checked ->
+        if (checked) {
+            // 免责未接受 → 弹免责弹窗（弹窗内不会直接开服务，要等用户点确认）
+            // 免责已接受 但 辅助功能未开 → 弹辅助弹窗（弹窗内不会直接开服务）
+            // 都满足 → 开服务
+        } else {
+            // 关服务
+        }
+    }
+)
+```
+
+当前 Switch 的 `checked` 用的是 `serviceEnabled` 这个 Compose state。当用户通过**弹窗的确认按钮**开启服务时（免责弹窗"已知晓，继续"按钮直接调 `GestureForegroundService.start`），`serviceEnabled` 被设为 true，Switch 变 ON。但下次用户点 Switch 关掉再开时，又会走一遍检查。
+
+这个流程本身是 OK 的（修完根因 #1 就能正常工作），但逻辑分散在 Switch、免责弹窗、辅助弹窗三处，维护时容易出 bug。
+
+**建议：** 提取一个 `tryEnableService()` 函数，统一处理「检查免责→检查辅助功能→启动服务」的流程。
+
+---
+
+### 根因 #4 [P2]：`dispatchGesture` 返回值未检查
+
+**文件：** [GestureAccessibilityService.kt:57](app/src/main/java/com/chaos/gestureassist/service/GestureAccessibilityService.kt#L57)
+
+```kotlin
+dispatchGesture(gesture, null, null)
+```
+
+`dispatchGesture()` 返回 `Boolean`：
+- `true` = 手势已加入调度队列
+- `false` = 手势被拒绝（上一手势未完成、服务未连接、目标窗口不接受等）
+
+当前忽略了返回值，手势注入失败时完全不知道。
+
+**修复建议：** 至少记录日志。如果要给用户反馈，可以用回调参数做振动提示。
+
+---
+
+### 根因 #5 [P2]：悬浮窗 `show()` 静默失败
+
+**文件：** [FloatingHandWindow.kt:22](app/src/main/java/com/chaos/gestureassist/service/FloatingHandWindow.kt#L22)
+
+```kotlin
+fun show() {
+    if (isShowing || !Settings.canDrawOverlays(context)) return  // ← 静默跳过
+    ...
+}
+```
+
+如果用户未授权悬浮窗权限，浮窗不显示，但无任何提示。用户看到「小手浮窗位置」选项但看不到浮窗，会困惑。
+
+MainScreen 底部已经显示了悬浮窗权限状态和授权按钮，但浮窗 `show()` 本身不说原因。
+
+---
+
+## 四、API 触达问题（用户行为相关，非代码 bug）
+
+### 接近传感器物理位置
+
+Android 手机的接近传感器**几乎都在屏幕顶部听筒旁边**，不在屏幕正面。浮窗 `🤚` 显示在屏幕角落 → 用户可能对着屏幕挥手 → 传感器检测不到。这是硬件限制，需要在用户引导中说明挥手位置。
+
+---
+
+## 五、完整启动链路检查表（修完根因 #1 后逐项验证）
+
+| 步骤 | 组件 | 检查点 |
+|------|------|--------|
+| 1 | MainScreen | 免责弹窗 → 用户确认 → `isAccessibilityServiceEnabled` 返回 true |
+| 2 | MainScreen | Switch ON → `GestureForegroundService.start(context)` |
+| 3 | GestureForegroundService | `onStartCommand` 收到 ACTION_START |
+| 4 | GestureForegroundService | `startForeground()` 成功，通知栏出现 |
+| 5 | ProximitySensorManager | 传感器可用，`registerListener` 成功 |
+| 6 | FloatingHandWindow | 悬浮窗权限已授权，`🤚` 出现 |
+| 7 | GestureAccessibilityService | `onServiceConnected()` 已调用，`instance != null` |
+| 8 | GestureDetector | 传感器上报 near/far，状态机正常运转 |
+| 9 | GestureController | `isRunning()` 返回 true，滑动注入 |
+| 10 | GestureAccessibilityService | `dispatchGesture` 返回 true，目标应用翻页 |
+
+当前链路在第 1→2 步就断了（根因 #1）。
+
+---
+
+## 六、代码质量更新
+
+相比上次 review 的改进：
+- 状态机超时 ✓
+- START_STICKY 处理 ✓  
+- 传感器采样率 ✓
+- 事件类型收敛 ✓
+- 配置持久化 ✓（PreferencesManager）
+- 振动反馈联动死区 ✓
+- 免责弹窗 ✓
+- 辅助功能引导弹窗 ✓
+
+### 新引入值得关注的点
+
+| 文件 | 问题 | 等级 |
 |------|------|------|
-| `ExampleUnitTest.kt` | `assertEquals(4, 2+2)` | 模板占位 |
-| `ExampleInstrumentedTest.kt` | packageName 校验 | 模板占位 |
-
-实际测试覆盖率：**0%。** 以下关键逻辑完全没有测试：
-
-- `GestureDetector` 状态机 3 状态 × 2 布尔输入 = 多条路径
-- `GestureController` 手势→滑动方向映射
-- `ProximitySensorManager` 近/远阈值判定（`distance < maxRange`）
-- `GestureForegroundService` 启动/停止生命周期
-
-状态机是纯 JVM 可测试的代码（不依赖 Android），测试收益最高。
+| GestureTileService | `isAccessibilityServiceEnabled` 同样用了 `flattenToString` | P0 |
+| FloatingHandWindow:82-88 | `createWindowContext` 可能返回 null（用了 `!!` 强制非空），在部分 Android 版本可能崩溃 | P1 |
+| GestureForegroundService:60-63 | `startDetection()` 每次创建新的 GestureDetector/SensorManager，旧 SensorManager 的 listener 未先注销（重复 start 场景） | P2 |
+| MainScreen:123-125 | Slider 的 `onValueChangeFinished` 中 `(quickWaveMaxMs / 50).toInt() * 50` 在 Compose recomposition 间可能读到旧值 | P2 |
 
 ---
 
-## 五、其他发现
+## 七、测试覆盖
 
-### AndroidManifest 缺少权限声明
-
-```xml
-<!-- 当前 manifest 已有 -->
-<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-
-<!-- 缺少（Android 14+，targetSdk 36 需要） -->
-<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-```
-
-`foregroundServiceType="specialUse"` 在 Android 14+ 必须配合 `FOREGROUND_SERVICE_SPECIAL_USE` 权限，否则 `startForeground()` 会抛 `SecurityException`。
-
-### Gradle 并行编译未开启
-
-`gradle.properties` 第 13 行被注释：
-
-```properties
-# org.gradle.parallel=true
-```
-
-多模块项目可受益，当前单模块影响不大，但建议开启。
-
-### Release 构建未开启混淆
-
-`app/build.gradle.kts` 第 26 行：
-
-```kotlin
-isMinifyEnabled = false
-```
-
-项目直接分发 APK，开启 R8 可缩减体积 30-50%。建议 future work。
+无变化——仍为 0%。建议优先给 `GestureDetector` 写单元测试（纯 JVM，不依赖 Android）。
 
 ---
 
-## 六、指标卡
+## 八、指标卡（更新）
 
-| 指标 | 当前值 | 说明 |
-|------|--------|------|
-| 源码文件数 | 12 Kotlin | 含 2 个模板测试 |
-| Git 提交数 | 7 | 线性干净，feat/docs/build 规范 |
-| 圈复杂度（GestureDetector） | ~8 | 可接受（≤10 安全线） |
-| 测试覆盖率 | 0% | 核心逻辑目标 ≥80% |
-| 已知 Bug | 2×P0 + 1×P1 + 2×P2 | — |
-| Bus Factor | 1 | 个人项目正常，文档可等效提高 |
-| CI/CD | 无 | 小项目暂不需要 |
+| 指标 | v1 | v2 | 变化 |
+|------|-----|-----|------|
+| 源码文件 | 12 | 15 | +3 |
+| 已知 P0 Bug | 2 | 2（均为新发现） | v1 的两个 P0 已修 |
+| 已知 P1 | 1 | 1 | v1 的已修，新增 FloatingHandWindow NPE |
+| 已知 P2 | 2 | 2 | v1 的两个已修，新增 2 个 |
+| 功能完成度 | ~30% | ~85% | UI 层基本完成 |
+| 测试覆盖率 | 0% | 0% | 无变化 |
+| 圈复杂度 | ~8 | ~8 | 无变化 |
+
+---
+
+## 九、修复优先级
+
+| 顺序 | 根因 | 说明 |
+|------|------|------|
+| **1st** | #1 `flattenToString` → `flattenToShortString` | 修了这个，功能基本能跑 |
+| **2nd** | #2 GestureController 加 else 日志/提示 | 防止以后静默失败无法排查 |
+| **3rd** | #4 `dispatchGesture` 返回值检查 | 确认手势真的注入成功了 |
+| **4th** | FloatingHandWindow `!!` 改安全调用 | 避免崩溃 |
+| **5th** | #3 提取 `tryEnableService()` 统一入口 | 代码整洁，非紧急 |

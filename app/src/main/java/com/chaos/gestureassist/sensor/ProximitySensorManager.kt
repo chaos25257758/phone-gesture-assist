@@ -28,7 +28,7 @@ class ProximitySensorManager(
 
     fun start(): Boolean {
         val s = sensor ?: return false
-        return sensorManager.registerListener(listener, s, SensorManager.SENSOR_DELAY_FASTEST)
+        return sensorManager.registerListener(listener, s, SensorManager.SENSOR_DELAY_UI)
     }
 
     fun stop() {

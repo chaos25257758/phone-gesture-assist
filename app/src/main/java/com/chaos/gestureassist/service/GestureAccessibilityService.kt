@@ -13,8 +13,8 @@ class GestureAccessibilityService : AccessibilityService() {
 
         fun isRunning(): Boolean = instance != null
 
-        fun dispatchSwipe(direction: SwipeDirection) {
-            instance?.performSwipe(direction)
+        fun dispatchSwipe(direction: SwipeDirection): Boolean {
+            return instance?.performSwipe(direction) ?: false
         }
     }
 
@@ -32,7 +32,7 @@ class GestureAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private fun performSwipe(direction: SwipeDirection) {
+    private fun performSwipe(direction: SwipeDirection): Boolean {
         val w = resources.displayMetrics.widthPixels.toFloat()
         val h = resources.displayMetrics.heightPixels.toFloat()
 
@@ -54,7 +54,7 @@ class GestureAccessibilityService : AccessibilityService() {
             .addStroke(stroke)
             .build()
 
-        dispatchGesture(gesture, null, null)
+        return dispatchGesture(gesture, null, null)
     }
 }
 

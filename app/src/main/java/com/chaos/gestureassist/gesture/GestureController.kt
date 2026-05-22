@@ -5,15 +5,22 @@ import com.chaos.gestureassist.service.SwipeDirection
 
 class GestureController {
     fun onGestureDetected(event: GestureEvent) {
-        if (!GestureAccessibilityService.isRunning()) return
-
-        when (event) {
-            GestureEvent.QuickWave -> {
-                GestureAccessibilityService.dispatchSwipe(SwipeDirection.UP)
-            }
-            GestureEvent.HoverAndLeave -> {
-                GestureAccessibilityService.dispatchSwipe(SwipeDirection.DOWN)
-            }
+        if (!GestureAccessibilityService.isRunning()) {
+            android.util.Log.w(TAG, "手势已检测但辅助功能未运行，丢弃: $event")
+            return
         }
+
+        val direction = when (event) {
+            GestureEvent.QuickWave -> SwipeDirection.UP
+            GestureEvent.HoverAndLeave -> SwipeDirection.DOWN
+        }
+        val ok = GestureAccessibilityService.dispatchSwipe(direction)
+        if (!ok) {
+            android.util.Log.w(TAG, "dispatchGesture 失败: $event → $direction")
+        }
+    }
+
+    companion object {
+        private const val TAG = "GestureController"
     }
 }
