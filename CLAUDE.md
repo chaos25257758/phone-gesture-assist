@@ -2,7 +2,7 @@
 
 通过接近传感器识别隔空手势，利用 AccessibilityService 在其他应用中注入滑动/翻页事件。
 
-> **当前状态：** 核心链路完成 (4/7 commits)，3 个 P0 bug 已修，待继续 commit 5-7。
+> **当前状态：** 核心功能完成 (7/7 commits)，手势可正常触发翻页。待优化项：单元测试、R8 混淆。
 
 ---
 
@@ -15,9 +15,9 @@
 | 3. AccessibilityService | 声明服务 + dispatchGesture 注入滑动 | done |
 | 4. 前台服务串联 | Foreground Service + 持久通知 + 串 2→3→4 | done |
 | — P0 修复 | BUG-1/2/权限补丁 | done |
-| 5. 主界面 | 开关按钮 + 4 项配置 + SharedPreferences | **待做** |
-| 6. 浮窗 + 磁贴 | 半透明小手浮窗 + Quick Settings Tile | 待做 |
-| 7. 收尾打磨 | 免责弹窗、振动反馈、BUG-3/4/5、异常处理 | 待做 |
+| 5. 主界面 | 开关按钮 + 4 项配置 + SharedPreferences | done |
+| 6. 浮窗 + 磁贴 | 半透明小手浮窗 + Quick Settings Tile | done |
+| 7. 收尾打磨 | 免责弹窗、振动反馈、BUG-3/4/5、手势模型简化 | done |
 
 ## 已修复 Bug（review.md 审计结果）
 
@@ -27,22 +27,32 @@
 | BUG-2 | P0 | START_STICKY null Intent 空转 → 加 null 分支 stopSelf | ~~fixed~~ |
 | 权限 | P0 | 缺少 FOREGROUND_SERVICE_SPECIAL_USE → 已声明 | ~~fixed~~ |
 
-## 遗留项（commit 7 处理）
+## 已修复 Bug（全部）
 
-| ID | 等级 | 描述 |
-|----|------|------|
-| BUG-3 | P1 | typeAllMask → 改 typeWindowStateChanged |
-| BUG-4 | P2 | SENSOR_DELAY_FASTEST → 改 SENSOR_DELAY_UI |
-| BUG-5 | P2 | 600ms~2s 死区 → 联动振动反馈做提示 |
-| 测试 | — | 覆盖率为 0%，GestureDetector 纯逻辑可单测 |
-| 混淆 | — | isMinifyEnabled=false，开 R8 可减体积 30-50% |
+| ID | 等级 | 描述 | 状态 |
+|----|------|------|------|
+| BUG-1 | P0 | GestureDetector.WAIT_RETURN 无超时 → 加 1s Handler + hover 时间校验 | fixed |
+| BUG-2 | P0 | START_STICKY null Intent 空转 → 加 null 分支 stopSelf | fixed |
+| 权限 | P0 | 缺少 FOREGROUND_SERVICE_SPECIAL_USE → 已声明 | fixed |
+| BUG-3 | P1 | typeAllMask → 改 typeWindowStateChanged | fixed |
+| BUG-4 | P2 | SENSOR_DELAY_FASTEST → 改 SENSOR_DELAY_UI | fixed |
+| BUG-5 | P2 | 600ms~2s 死区 → 联动振动反馈做提示 | fixed |
+| A11Y检测 | P0 | isAccessibilityServiceEnabled 使用 unflattenFromString + equals 兼容所有 ROM | fixed |
+
+## 待优化（非紧急）
+
+| 项目 | 说明 |
+|------|------|
+| 单元测试 | GestureDetector 纯逻辑，覆盖率为 0% |
+| R8 混淆 | isMinifyEnabled=false，开后减体积 30-50% |
+| 默认悬停时长 | 2s 可能太长，考虑改为 1s |
 
 ## 技术决策记录
 
 - **配置持久化：** SharedPreferences（不用 DataStore，项目规模小，够用）
 - **手势检测：** 必须跑在 Foreground Service 里（不在 Activity），功能需求决定的
-- **WAIT_RETURN 超时：** Handler.postDelayed 1s，不作为精准计时，仅做垃圾回收
-- **hover 路径校验：** totalTime < hoverMinMs + 2000ms，防止跨 session 误触发
+- **手势模型：** 简化为"近→远"两拍子（实测"近→远→近"三拍子用户不直觉），去掉了 WAIT_RETURN 状态和超时机制
+- **无障碍检测：** unflattenFromString + equals 方案，同时兼容短格式和长格式（不同厂商 ROM 格式不同）
 - **代理问题：** 全局 gradle.properties 的 proxy 注释掉了，阿里云镜像不需要代理
 
 ---
@@ -51,10 +61,12 @@
 
 | 手势 | 传感器信号 | 时间特征 | 对应操作 |
 |------|-----------|---------|---------|
-| 快挥 | 近→远→近 | < 600ms（可调） | **向下翻页**（模拟手指上滑） |
-| 悬停后离开 | 近→远→近 | 悬停 ≥ 2s（可调） | **向上翻页**（模拟手指下滑） |
+| 快挥 | 近→远 | < 600ms（可调） | **向下翻页**（模拟手指上滑） |
+| 悬停后离开 | 近→远 | 悬停 ≥ 2s（可调） | **向上翻页**（模拟手指下滑） |
 
 **手势不分物理方向** — 接近传感器只有一个，只能报告近/远二值状态，无法区分手是从上往下还是从下往上。通过时间长短区分两个手势。
+
+**手势模型已简化为"近→远"**（无需回手）。原"近→远→近"模型在实测中发现用户不直觉，且 WAIT_RETURN 状态增加复杂度。死区 (quickWaveMaxMs ~ hoverMinMs) 内的手势振动提示但不触发任何操作。
 
 ## 启用方式
 
@@ -69,7 +81,7 @@
 
 | 配置 | 范围 | 默认 |
 |------|------|------|
-| 快挥时间上限 | 200~1000ms | 600ms（低于此判定为快挥，高于为悬停） |
+| 快挥时间上限 | 200~950ms | 600ms（低于此判定为快挥，高于为悬停） |
 | 悬停时长 | 1/2/3 秒 | 2秒 |
 | 振动反馈 | 开/关 | 关 |
 | 小手浮窗位置 | 左上/右上/左下/右下 | 右上 |
@@ -103,20 +115,23 @@
 
 ```
 app/src/main/java/com/chaos/gestureassist/
-├── MainActivity.kt          ← ComponentActivity + Compose setContent
-├── MainScreen.kt             ← 占位 Composable（待 commit 5 改）
+├── MainActivity.kt
+├── MainScreen.kt                    ← Compose 完整主界面
+├── PreferencesManager.kt            ← SharedPreferences 配置持久化
 ├── gesture/
-│   ├── GestureEvent.kt       ← sealed: QuickWave, HoverAndLeave
-│   ├── GestureDetector.kt    ← 状态机 (IDLE→NEAR→WAIT_RETURN)，1s timeout + 时间校验
-│   └── GestureController.kt  ← 手势→SwipeDirection 映射
+│   ├── GestureEvent.kt              ← sealed: QuickWave, HoverAndLeave
+│   ├── GestureDetector.kt           ← 近→远 两拍子模型 + 死区振动 + Log 日志
+│   └── GestureController.kt         ← 手势→SwipeDirection 映射 + dispatchGesture 返回值检查
 ├── sensor/
-│   └── ProximitySensorManager.kt  ← Android SensorManager 封装
+│   └── ProximitySensorManager.kt    ← Android SensorManager 封装 (SENSOR_DELAY_UI)
 ├── service/
 │   ├── GestureAccessibilityService.kt  ← dispatchGesture() 注入滑动
-│   └── GestureForegroundService.kt     ← 前台服务编排所有组件
+│   ├── GestureForegroundService.kt     ← 前台服务编排 + 浮窗集成 + 振动反馈
+│   ├── GestureTileService.kt           ← Quick Settings 磁贴
+│   └── FloatingHandWindow.kt           ← 半透明悬浮手，near/far 透明度反馈
 └── ui/theme/
-    ├── Color.kt              ← Material3 颜色
-    └── Theme.kt              ← 动态取色主题
+    ├── Color.kt                     ← Material3 颜色
+    └── Theme.kt                     ← 动态取色主题
 ```
 
 ## 技术概要
