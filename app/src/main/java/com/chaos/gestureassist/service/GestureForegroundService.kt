@@ -5,9 +5,14 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.os.Build
 import android.os.IBinder
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import com.chaos.gestureassist.MainActivity
+import com.chaos.gestureassist.PreferencesManager
 import com.chaos.gestureassist.gesture.GestureController
 import com.chaos.gestureassist.gesture.GestureDetector
 import com.chaos.gestureassist.sensor.ProximitySensorManager
@@ -17,6 +22,7 @@ class GestureForegroundService : Service() {
     private lateinit var gestureController: GestureController
     private lateinit var gestureDetector: GestureDetector
     private lateinit var sensorManager: ProximitySensorManager
+    private var floatingWindow: FloatingHandWindow? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -42,10 +48,34 @@ class GestureForegroundService : Service() {
     private fun startDetection() {
         startForeground(NOTIFICATION_ID, buildNotification())
 
+        val prefs = PreferencesManager(this)
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val manager = getSystemService(VibratorManager::class.java)
+            manager?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(VIBRATOR_SERVICE) as? Vibrator
+        }
+
         gestureDetector = GestureDetector(
-            onGestureDetected = { gestureController.onGestureDetected(it) }
+            quickWaveMaxMs = prefs.quickWaveMaxMs,
+            hoverMinMs = prefs.hoverMinMs,
+            onGestureDetected = { gestureController.onGestureDetected(it) },
+            onDeadZone = {
+                if (prefs.vibrationEnabled && vibrator?.hasVibrator() == true) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vibrator.vibrate(VibrationEffect.createOneShot(
+                            50, VibrationEffect.DEFAULT_AMPLITUDE
+                        ))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vibrator.vibrate(50)
+                    }
+                }
+            }
         )
         sensorManager = ProximitySensorManager(this) { isNear ->
+            floatingWindow?.setNear(isNear)
             gestureDetector.onSensorChanged(isNear)
         }
 
@@ -55,12 +85,18 @@ class GestureForegroundService : Service() {
             return
         }
         sensorManager.start()
+
+        floatingWindow = FloatingHandWindow(this).also { it.show() }
+        isRunning = true
     }
 
     private fun stopDetection() {
         if (::sensorManager.isInitialized) {
             sensorManager.stop()
         }
+        floatingWindow?.hide()
+        floatingWindow = null
+        isRunning = false
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
@@ -93,6 +129,8 @@ class GestureForegroundService : Service() {
     companion object {
         const val ACTION_START = "com.chaos.gestureassist.action.START"
         const val ACTION_STOP = "com.chaos.gestureassist.action.STOP"
+        @Volatile var isRunning: Boolean = false
+            private set
         private const val NOTIFICATION_ID = 1
         private const val CHANNEL_ID = "gesture_foreground"
 

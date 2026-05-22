@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">PhoneGestureAssist</string>
+    <string name="accessibility_service_desc">通过接近传感器识别隔空手势，自动注入滑动翻页操作</string>
 </resources>
