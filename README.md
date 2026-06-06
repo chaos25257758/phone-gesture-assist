@@ -44,7 +44,7 @@ The app injects swipe gestures via Android's **AccessibilityService** — it wor
 
 ```bash
 # Clone
-git clone https://github.com/YOUR_USERNAME/phone-gesture-assist.git
+git clone https://gitcode.com/liangfa6/phone-gesture-assist-Android.git
 cd phone-gesture-assist
 
 # If you're in China, uncomment Aliyun mirrors in settings.gradle.kts
