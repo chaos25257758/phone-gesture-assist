@@ -2,7 +2,7 @@
 
 通过接近传感器识别隔空手势，利用 AccessibilityService 在其他应用中注入滑动/翻页事件。
 
-> **当前状态：** 核心功能完成 (7/7 commits)，手势可正常触发翻页。待优化项：单元测试、R8 混淆。
+> **当前状态：** 核心功能完成 (8/8 commits)，手势可正常触发翻页。GitHub 开源化完成，代码已准备好推送。待办：Android Studio 验证编译 → 创建 GitHub repo → push。
 
 ---
 
@@ -18,6 +18,7 @@
 | 5. 主界面 | 开关按钮 + 4 项配置 + SharedPreferences | done |
 | 6. 浮窗 + 磁贴 | 半透明小手浮窗 + Quick Settings Tile | done |
 | 7. 收尾打磨 | 免责弹窗、振动反馈、BUG-3/4/5、手势模型简化 | done |
+| 8. GitHub 开源化 | README + LICENSE + i18n 英文 + 去阿里云强依赖 | done |
 
 ## 已修复 Bug（review.md 审计结果）
 
@@ -152,3 +153,22 @@ app/src/main/java/com/chaos/gestureassist/
 
 - 直接分发 APK 文件，不上架商店
 - 零费用零门槛
+
+## Git 策略
+
+- **GitHub (主力):** 开源社区分发，接受 issue/PR
+- **GitCode (备份):** 国内镜像，仅做线上存储（可选）
+- 分支策略：`main` 单分支，不进 PR 流程（个人项目）
+- Push 前在 Android Studio 做 Build → Make Project 验证编译通过
+
+### 新建 GitHub repo 步骤
+
+```bash
+# 1. 在 GitHub 网页创建空 repo（不要勾选 README/LICENSE/.gitignore）
+# 2. 添加 remote 并 push
+git remote add origin git@github.com:YOUR_USERNAME/phone-gesture-assist.git
+git push -u origin main
+# 3. 可选：同步到 GitCode
+git remote add gitcode git@gitcode.com:YOUR_USERNAME/phone-gesture-assist.git
+git push gitcode main
+```
