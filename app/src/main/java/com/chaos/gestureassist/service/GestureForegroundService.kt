@@ -13,6 +13,7 @@ import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import com.chaos.gestureassist.MainActivity
 import com.chaos.gestureassist.PreferencesManager
+import com.chaos.gestureassist.R
 import com.chaos.gestureassist.gesture.GestureController
 import com.chaos.gestureassist.gesture.GestureDetector
 import com.chaos.gestureassist.sensor.ProximitySensorManager
@@ -105,17 +106,17 @@ class GestureForegroundService : Service() {
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "手势辅助",
+            getString(R.string.notification_channel_name),
             NotificationManager.IMPORTANCE_LOW
-        ).apply { description = "手势辅助前台服务通知" }
+        ).apply { description = getString(R.string.notification_channel_desc) }
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(channel)
     }
 
     private fun buildNotification() = NotificationCompat.Builder(this, CHANNEL_ID)
         .setSmallIcon(android.R.drawable.ic_dialog_info)
-        .setContentTitle("手势辅助已开启")
-        .setContentText("隔空手势监听中")
+        .setContentTitle(getString(R.string.notification_title))
+        .setContentText(getString(R.string.notification_content))
         .setContentIntent(
             PendingIntent.getActivity(
                 this, 0,

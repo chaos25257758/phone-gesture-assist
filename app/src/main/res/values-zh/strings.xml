@@ -1,0 +1,41 @@
+<resources>
+    <string name="app_name">手势辅助</string>
+    <string name="accessibility_service_desc">通过接近传感器识别隔空手势，自动注入滑动翻页操作</string>
+
+    <string name="disclaimer_title">免责声明</string>
+    <string name="disclaimer_text">手势辅助将在所有应用中生效。这意味着您在相册、浏览器、微信等任何界面中隔空挥手都可能触发翻页。请确认您已知晓。</string>
+    <string name="disclaimer_confirm">已知晓，继续</string>
+    <string name="cancel">取消</string>
+
+    <string name="accessibility_dialog_title">需要开启辅助功能</string>
+    <string name="accessibility_dialog_text">请找到「手势辅助」并开启。如果列表里找不到，试试「直达本应用」。</string>
+    <string name="accessibility_direct_button">直达本应用</string>
+    <string name="accessibility_system_list_button">打开系统列表</string>
+
+    <string name="service_enabled">手势辅助已开启</string>
+    <string name="service_disabled">手势辅助已关闭</string>
+    <string name="quick_wave_label">快挥时间上限：%dms</string>
+    <string name="hover_duration_label">悬停时长</string>
+    <string name="hover_seconds">%d秒</string>
+    <string name="vibration_label">振动反馈</string>
+    <string name="floating_position_label">小手浮窗位置</string>
+    <string name="accessibility_status_enabled">辅助功能：已开启</string>
+    <string name="accessibility_status_disabled">辅助功能：未开启</string>
+    <string name="overlay_permission_granted">悬浮窗权限：已授权</string>
+    <string name="overlay_permission_denied">悬浮窗权限：未授权</string>
+    <string name="grant_overlay_permission">授权悬浮窗权限</string>
+
+    <string name="floating_close_title">关闭手势辅助？</string>
+    <string name="floating_close_message">点击确定将停止手势辅助服务</string>
+    <string name="confirm">确定</string>
+
+    <string name="notification_channel_name">手势辅助</string>
+    <string name="notification_channel_desc">手势辅助前台服务通知</string>
+    <string name="notification_title">手势辅助已开启</string>
+    <string name="notification_content">隔空手势监听中</string>
+
+    <string name="position_top_left">左上</string>
+    <string name="position_top_right">右上</string>
+    <string name="position_bottom_left">左下</string>
+    <string name="position_bottom_right">右下</string>
+</resources>

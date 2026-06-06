@@ -1,4 +1,6 @@
 *.iml
+*.apk
+*.aab
 .gradle
 /local.properties
 /.idea/caches
@@ -7,9 +9,11 @@
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
+.cxx
+.codegraph/
 .DS_Store
 /build
 /captures
 .externalNativeBuild
-.cxx
+/app/release
 local.properties

@@ -24,7 +24,7 @@ class PreferencesManager(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_VIBRATION_ENABLED, value).apply()
 
     var floatingHandPosition: String
-        get() = prefs.getString(KEY_FLOATING_HAND_POSITION, "右上") ?: "右上"
+        get() = prefs.getString(KEY_FLOATING_HAND_POSITION, POSITION_TOP_RIGHT) ?: POSITION_TOP_RIGHT
         set(value) = prefs.edit().putString(KEY_FLOATING_HAND_POSITION, value).apply()
 
     var disclaimerAccepted: Boolean
@@ -44,7 +44,27 @@ class PreferencesManager(context: Context) {
         const val DEFAULT_QUICK_WAVE_MAX_MS = 600
         const val DEFAULT_HOVER_MIN_MS = 1500
 
+        // Position keys (stored in prefs, NOT display strings)
+        const val POSITION_TOP_LEFT = "top_left"
+        const val POSITION_TOP_RIGHT = "top_right"
+        const val POSITION_BOTTOM_LEFT = "bottom_left"
+        const val POSITION_BOTTOM_RIGHT = "bottom_right"
+
+        val POSITION_OPTIONS = listOf(
+            POSITION_TOP_LEFT,
+            POSITION_TOP_RIGHT,
+            POSITION_BOTTOM_LEFT,
+            POSITION_BOTTOM_RIGHT
+        )
+
         val HOVER_OPTIONS_MS = listOf(800, 1500, 2500)
-        val POSITION_OPTIONS = listOf("左上", "右上", "左下", "右下")
+
+        fun positionToDisplayRes(positionKey: String): Int = when (positionKey) {
+            POSITION_TOP_LEFT -> R.string.position_top_left
+            POSITION_TOP_RIGHT -> R.string.position_top_right
+            POSITION_BOTTOM_LEFT -> R.string.position_bottom_left
+            POSITION_BOTTOM_RIGHT -> R.string.position_bottom_right
+            else -> R.string.position_top_right
+        }
     }
 }

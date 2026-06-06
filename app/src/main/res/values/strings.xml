@@ -1,4 +1,47 @@
 <resources>
-    <string name="app_name">PhoneGestureAssist</string>
-    <string name="accessibility_service_desc">通过接近传感器识别隔空手势，自动注入滑动翻页操作</string>
+    <string name="app_name">Phone Gesture Assist</string>
+    <string name="accessibility_service_desc">Recognizes hand gestures via proximity sensor and injects swipe/scroll actions</string>
+
+    <!-- Disclaimer dialog -->
+    <string name="disclaimer_title">Disclaimer</string>
+    <string name="disclaimer_text">Hand gestures will work in ALL apps. This means waving your hand over the sensor may trigger scrolling in any app — gallery, browser, WeChat, etc. Please confirm you understand.</string>
+    <string name="disclaimer_confirm">I understand, continue</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Accessibility setup dialog -->
+    <string name="accessibility_dialog_title">Grant Accessibility Permission</string>
+    <string name="accessibility_dialog_text">Find \"Phone Gesture Assist\" in the list and enable it. If it\'s not visible, try \"Go to this app\".</string>
+    <string name="accessibility_direct_button">Go to this app</string>
+    <string name="accessibility_system_list_button">Open system list</string>
+
+    <!-- Main screen -->
+    <string name="service_enabled">Gesture assist is ON</string>
+    <string name="service_disabled">Gesture assist is OFF</string>
+    <string name="quick_wave_label">Quick wave max: %dms</string>
+    <string name="hover_duration_label">Hover duration</string>
+    <string name="hover_seconds">%d sec</string>
+    <string name="vibration_label">Vibration feedback</string>
+    <string name="floating_position_label">Floating hand position</string>
+    <string name="accessibility_status_enabled">Accessibility: enabled</string>
+    <string name="accessibility_status_disabled">Accessibility: disabled</string>
+    <string name="overlay_permission_granted">Overlay permission: granted</string>
+    <string name="overlay_permission_denied">Overlay permission: denied</string>
+    <string name="grant_overlay_permission">Grant overlay permission</string>
+
+    <!-- Floating window -->
+    <string name="floating_close_title">Stop gesture assist?</string>
+    <string name="floating_close_message">This will stop the gesture assist service.</string>
+    <string name="confirm">OK</string>
+
+    <!-- Notification -->
+    <string name="notification_channel_name">Gesture Assist</string>
+    <string name="notification_channel_desc">Persistent notification for gesture assist foreground service</string>
+    <string name="notification_title">Gesture assist is running</string>
+    <string name="notification_content">Listening for hand gestures</string>
+
+    <!-- Positions -->
+    <string name="position_top_left">Top-left</string>
+    <string name="position_top_right">Top-right</string>
+    <string name="position_bottom_left">Bottom-left</string>
+    <string name="position_bottom_right">Bottom-right</string>
 </resources>

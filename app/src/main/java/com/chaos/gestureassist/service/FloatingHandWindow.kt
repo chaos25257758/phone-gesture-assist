@@ -11,6 +11,7 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.TextView
 import com.chaos.gestureassist.PreferencesManager
+import com.chaos.gestureassist.R
 
 class FloatingHandWindow(private val context: Context) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -25,7 +26,7 @@ class FloatingHandWindow(private val context: Context) {
         val position = prefs.floatingHandPosition
 
         handView = TextView(context).apply {
-            text = "🤚"
+            text = "🤚" // 🤚
             textSize = 28f
             alpha = 0.35f
             setPadding(8, 4, 8, 4)
@@ -50,9 +51,9 @@ class FloatingHandWindow(private val context: Context) {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = when (position) {
-                "左上" -> Gravity.TOP or Gravity.START
-                "左下" -> Gravity.BOTTOM or Gravity.START
-                "右下" -> Gravity.BOTTOM or Gravity.END
+                PreferencesManager.POSITION_TOP_LEFT -> Gravity.TOP or Gravity.START
+                PreferencesManager.POSITION_BOTTOM_LEFT -> Gravity.BOTTOM or Gravity.START
+                PreferencesManager.POSITION_BOTTOM_RIGHT -> Gravity.BOTTOM or Gravity.END
                 else -> Gravity.TOP or Gravity.END
             }
             x = 16
@@ -78,28 +79,27 @@ class FloatingHandWindow(private val context: Context) {
     }
 
     private fun showCloseDialog() {
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else
+            WindowManager.LayoutParams.TYPE_PHONE
+
         val windowCtx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            context.createWindowContext(
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null
-            )
+            context.createWindowContext(type, null)
         } else {
             @Suppress("DEPRECATION")
-            context.createWindowContext(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                else
-                    WindowManager.LayoutParams.TYPE_PHONE,
-                null
-            )
+            context.createWindowContext(type, null)
         }
 
-        AlertDialog.Builder(windowCtx ?: context)
-            .setTitle("关闭手势辅助？")
-            .setMessage("点击确定将停止手势辅助服务")
-            .setPositiveButton("确定") { _, _ ->
+        if (windowCtx == null) return
+
+        AlertDialog.Builder(windowCtx)
+            .setTitle(R.string.floating_close_title)
+            .setMessage(R.string.floating_close_message)
+            .setPositiveButton(R.string.confirm) { _, _ ->
                 GestureForegroundService.stop(context)
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 }
