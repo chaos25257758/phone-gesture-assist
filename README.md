@@ -15,6 +15,14 @@ Your phone's proximity sensor (the one that turns off the screen during calls) r
 
 The app injects swipe gestures via Android's **AccessibilityService** — it works in **any app**: browsers, photo galleries, ebook readers, social media.
 
+## Screenshots
+
+| Main screen | With floating hand | Quick Settings tile | Notification |
+|:-----------:|:------------------:|:-------------------:|:------------:|
+| [![Main screen](docs/screenshot-main-english.jpg)](docs/screenshot-main-english.jpg) | [![Floating hand](docs/screenshot-main-with-floating.jpg)](docs/screenshot-main-with-floating.jpg) | [![Quick Settings](docs/screenshot-settings-tile.jpg)](docs/screenshot-settings-tile.jpg) | [![Notification](docs/screenshot-notification.jpg)](docs/screenshot-notification.jpg) |
+
+*UI adapts to system language (Chinese / English).*
+
 ## Use Cases
 
 - Reading recipes while cooking with messy hands
