@@ -8,27 +8,9 @@
 
 ## Commit 进度
 
-| # | 内容 | 状态 |
-|---|------|------|
-| 1. Compose 基础设施 | 加 Compose 依赖，ComponentActivity + Material3 主题 | done |
-| 2. 手势检测 | SensorManager 监听 + GestureDetector 状态机 | done |
-| 3. AccessibilityService | 声明服务 + dispatchGesture 注入滑动 | done |
-| 4. 前台服务串联 | Foreground Service + 持久通知 + 串 2→3→4 | done |
-| — P0 修复 | BUG-1/2/权限补丁 | done |
-| 5. 主界面 | 开关按钮 + 4 项配置 + SharedPreferences | done |
-| 6. 浮窗 + 磁贴 | 半透明小手浮窗 + Quick Settings Tile | done |
-| 7. 收尾打磨 | 免责弹窗、振动反馈、BUG-3/4/5、手势模型简化 | done |
-| 8. GitHub 开源化 | README + LICENSE + i18n 英文 + 去阿里云强依赖 | done |
+> 8/8 commits 全部完成。
 
-## 已修复 Bug（review.md 审计结果）
-
-| ID | 等级 | 描述 | 状态 |
-|----|------|------|------|
-| BUG-1 | P0 | GestureDetector.WAIT_RETURN 无超时 → 加 1s Handler + hover 时间校验 | ~~fixed~~ |
-| BUG-2 | P0 | START_STICKY null Intent 空转 → 加 null 分支 stopSelf | ~~fixed~~ |
-| 权限 | P0 | 缺少 FOREGROUND_SERVICE_SPECIAL_USE → 已声明 | ~~fixed~~ |
-
-## 已修复 Bug（全部）
+## 已修复 Bug
 
 | ID | 等级 | 描述 | 状态 |
 |----|------|------|------|
@@ -116,23 +98,12 @@
 
 ```
 app/src/main/java/com/chaos/gestureassist/
-├── MainActivity.kt
-├── MainScreen.kt                    ← Compose 完整主界面
-├── PreferencesManager.kt            ← SharedPreferences 配置持久化
-├── gesture/
-│   ├── GestureEvent.kt              ← sealed: QuickWave, HoverAndLeave
-│   ├── GestureDetector.kt           ← 近→远 两拍子模型 + 死区振动 + Log 日志
-│   └── GestureController.kt         ← 手势→SwipeDirection 映射 + dispatchGesture 返回值检查
-├── sensor/
-│   └── ProximitySensorManager.kt    ← Android SensorManager 封装 (SENSOR_DELAY_UI)
-├── service/
-│   ├── GestureAccessibilityService.kt  ← dispatchGesture() 注入滑动
-│   ├── GestureForegroundService.kt     ← 前台服务编排 + 浮窗集成 + 振动反馈
-│   ├── GestureTileService.kt           ← Quick Settings 磁贴
-│   └── FloatingHandWindow.kt           ← 半透明悬浮手，near/far 透明度反馈
-└── ui/theme/
-    ├── Color.kt                     ← Material3 颜色
-    └── Theme.kt                     ← 动态取色主题
+├── MainActivity.kt / MainScreen.kt / PreferencesManager.kt
+├── gesture/  → GestureEvent, GestureDetector, GestureController
+├── sensor/   → ProximitySensorManager
+├── service/  → GestureAccessibilityService, GestureForegroundService,
+│               GestureTileService, FloatingHandWindow
+└── ui/theme/ → Color, Theme
 ```
 
 ## 技术概要
@@ -145,7 +116,7 @@ app/src/main/java/com/chaos/gestureassist/
 - **核心组件：**
   - `SensorManager` — 监听接近传感器
   - `AccessibilityService` — `dispatchGesture()` 注入滑动手势
-  - `TileService` — Quick Settings 磁贴（待实现）
+  - `TileService` — Quick Settings 磁贴
   - Foreground Service — 前台服务保活（已实现）
 - **硬件依赖：** 内置接近传感器（通话黑屏那个），二值型或距离型均支持（`distance < maxRange`）
 
@@ -161,14 +132,3 @@ app/src/main/java/com/chaos/gestureassist/
 - 分支策略：`main` 单分支，不进 PR 流程（个人项目）
 - Push 前在 Android Studio 做 Build → Make Project 验证编译通过
 
-### 新建 GitHub repo 步骤
-
-```bash
-# 1. 在 GitHub 网页创建空 repo（不要勾选 README/LICENSE/.gitignore）
-# 2. 添加 remote 并 push
-git remote add origin git@github.com:YOUR_USERNAME/phone-gesture-assist.git
-git push -u origin main
-# 3. 可选：同步到 GitCode
-git remote add gitcode git@gitcode.com:YOUR_USERNAME/phone-gesture-assist.git
-git push gitcode main
-```
